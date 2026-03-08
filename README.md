@@ -8,6 +8,7 @@ Standalone script to scan a GitHub organization for `CITATION.cff` files and emi
 - Looks for `CITATION.cff` (with `citation.cff` fallback)
 - Converts CFF to BibTeX using `cffconvert`
 - Prints entries one after another to stdout
+- Uses `@software` entries by default (configurable via `--entry-type`)
 - Generates BibTeX keys as sanitized `<repo-name>_gh` (example: `my-repo` -> `my_repo_gh`)
 
 ## Script
@@ -39,11 +40,22 @@ Limit scan size (useful for testing):
 uv run --script https://raw.githubusercontent.com/gordonwatts/citation-gh-scanner/main/scan_org_citations.py scikit-hep --max-repos 2
 ```
 
+Override BibTeX entry type:
+
+```bash
+uv run --script https://raw.githubusercontent.com/gordonwatts/citation-gh-scanner/main/scan_org_citations.py scikit-hep --entry-type misc
+```
+
 ### Run locally (after cloning)
 
 ```bash
 uv run --script ./scan_org_citations.py <organization>
 ```
+
+## CLI options
+
+- `--max-repos`: limit the number of repos scanned
+- `--entry-type`: BibTeX entry type for output entries (default: `software`)
 
 ## Authentication
 

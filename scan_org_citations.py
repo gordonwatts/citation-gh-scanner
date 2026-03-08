@@ -193,14 +193,29 @@ def make_bibtex_key(repo_name: str) -> str:
     return f"{slug}_gh"
 
 
-def set_bibtex_key(bibtex: str, key: str) -> str:
-    updated = re.sub(r"(@[A-Za-z]+)\s*\{\s*([^,]+)\s*,", rf"\1{{{key},", bibtex, count=1)
+def normalize_entry_type(entry_type: str) -> str:
+    cleaned = entry_type.strip().lower().lstrip("@")
+    if not re.fullmatch(r"[a-z][a-z0-9_:-]*", cleaned):
+        raise ValueError(
+            "Invalid BibTeX entry type. Use letters/digits/underscore/colon/hyphen and start with a letter."
+        )
+    return cleaned
+
+
+def set_bibtex_header(bibtex: str, key: str, entry_type: str) -> str:
+    cleaned_entry_type = normalize_entry_type(entry_type)
+    updated = re.sub(
+        r"@[A-Za-z]+\s*\{\s*[^,]+\s*,",
+        f"@{cleaned_entry_type}{{{key},",
+        bibtex,
+        count=1,
+    )
     if updated == bibtex:
-        raise ValueError("Unable to locate BibTeX entry key.")
+        raise ValueError("Unable to locate BibTeX entry header.")
     return updated
 
 
-def cff_to_bibtex(cff_text: str, repo_name: str) -> str:
+def cff_to_bibtex(cff_text: str, repo_name: str, entry_type: str) -> str:
     citation = None
     init_attempts: list[Any] = [
         lambda: Citation(cffstr=cff_text),
@@ -218,7 +233,7 @@ def cff_to_bibtex(cff_text: str, repo_name: str) -> str:
     if hasattr(citation, "as_bibtex"):
         bib = citation.as_bibtex()
         if isinstance(bib, str):
-            return set_bibtex_key(bib, make_bibtex_key(repo_name))
+            return set_bibtex_header(bib, make_bibtex_key(repo_name), entry_type)
     raise ValueError("cffconvert Citation object does not expose as_bibtex().")
 
 
@@ -231,11 +246,22 @@ def main(
         min=1,
         help="Maximum number of non-archived public repos to scan.",
     ),
+    entry_type: str = typer.Option(
+        "software",
+        "--entry-type",
+        help="BibTeX entry type for emitted references (default: software).",
+    ),
 ) -> None:
     """Scan org repositories for CITATION.cff and print BibTeX entries to stdout. Auth via GITHUB_TOKEN or CITATION_GITHUB_TOKEN (for example from ~/.env)."""
     configure_logging()
     load_home_env()
     session = make_session()
+
+    try:
+        cleaned_entry_type = normalize_entry_type(entry_type)
+    except ValueError as exc:
+        LOGGER.error("%s", exc)
+        raise typer.Exit(code=1) from exc
 
     try:
         scanned = 0
@@ -256,7 +282,7 @@ def main(
 
             try:
                 repo_name = str(repo.get("name", "repo"))
-                bibtex = cff_to_bibtex(cff_text, repo_name)
+                bibtex = cff_to_bibtex(cff_text, repo_name, cleaned_entry_type)
             except Exception as exc:
                 LOGGER.warning("Conversion failed for %s: %s", full_name, exc)
                 continue
@@ -273,4 +299,3 @@ def main(
 
 if __name__ == "__main__":
     app()
-
